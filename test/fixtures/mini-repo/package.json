@@ -1,0 +1,13 @@
+{
+  "name": "mini-repo",
+  "version": "1.0.0",
+  "description": "A tiny multi-language demo repository",
+  "main": "src/index.js",
+  "bin": {
+    "mini": "src/cli-entry.js"
+  },
+  "scripts": {
+    "build": "node src/index.js",
+    "test": "jest"
+  }
+}
