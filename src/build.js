@@ -277,7 +277,7 @@ export async function runBuild(options = {}) {
   artifacts['manifest.json'] = serializeManifest(manifest);
 
   // 10. write
-  const outAbs = join(absRoot, outDir);
+  const outAbs = resolve(absRoot, outDir);
   await mkdir(outAbs, { recursive: true });
   for (const name of Object.keys(artifacts).sort()) {
     await writeFile(join(outAbs, name), artifacts[name], 'utf8');

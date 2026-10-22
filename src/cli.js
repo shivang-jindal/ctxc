@@ -7,6 +7,7 @@ import { runBuild, CTXC_VERSION } from './build.js';
 import { runCheck } from './check.js';
 import { loadIndex, search, formatText, formatJson } from './ask.js';
 import { querySymbols, formatSymbolsText, formatSymbolsJson } from './symbols.js';
+import { graphFromIndex, graphToJson, graphToDot } from './graph.js';
 import { startWatch, defaultWatcherFactory } from './watch.js';
 
 export class UsageError extends Error {}
@@ -31,7 +32,8 @@ Usage:
       --kind <kind>              filter by symbol kind
       --top <n>                  limit rows
       --format text|json
-  ctxc export <artifact>         dump MAP | conventions | glossary to stdout
+  ctxc export <artifact>         dump MAP | conventions | glossary | graph to stdout
+      --format json|dot         export graph format (default: json)
   ctxc watch [path]              rebuild on change (debounced)
       --out <dir>                output dir (default: .ctx)
       --debounce <ms>            debounce window (default: 250)
@@ -90,7 +92,7 @@ async function pathExists(p) {
 }
 
 async function loadIndexFrom(cwd, outDir) {
-  const p = join(cwd, outDir, 'symbols.json');
+  const p = resolve(cwd, outDir, 'symbols.json');
   let text;
   try {
     text = await readFile(p, 'utf8');
@@ -241,19 +243,34 @@ export async function main(argv, io = {}) {
     }
 
     case 'export': {
-      const flags = getFlags(rest, { out: 'string', help: 'bool' });
+      const flags = getFlags(rest, { out: 'string', format: 'string', help: 'bool' });
       if (flags.help) {
-        line('usage: ctxc export <MAP|conventions|glossary>');
+        line('usage: ctxc export <MAP|conventions|glossary|graph> [--format json|dot]');
         return 0;
       }
       const name = first(flags._) || '';
+      const outDir = first(flags.out) || '.ctx';
+      if (name.toLowerCase() === 'graph') {
+        const format = first(flags.format) || 'json';
+        if (format !== 'json' && format !== 'dot') throw new UsageError('--format must be json or dot');
+        let text;
+        try {
+          text = await readFile(resolve(cwd, outDir, 'symbols.json'), 'utf8');
+        } catch {
+          stderr(`ctxc: no ${outDir}/ — run ctxc build first\n`);
+          return 3;
+        }
+        const graph = graphFromIndex(loadIndex(text));
+        stdout(format === 'dot' ? graphToDot(graph) : graphToJson(graph));
+        return 0;
+      }
       const file = ARTIFACTS[name.toLowerCase()];
       if (!file) {
         throw new UsageError(
-          `export requires an artifact name: ${Object.keys(ARTIFACTS).join(', ')} (got "${name || 'nothing'}")`
+          `export requires an artifact name: ${Object.keys(ARTIFACTS).join(', ')}, graph (got "${name || 'nothing'}")`
         );
       }
-      const p = join(cwd, first(flags.out) || '.ctx', file);
+      const p = resolve(cwd, outDir, file);
       let text;
       try {
         text = await readFile(p, 'utf8');

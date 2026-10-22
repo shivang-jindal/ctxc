@@ -7,7 +7,7 @@ import { configHashOf } from './manifest.js';
 
 export async function runCheck({ root = process.cwd(), outDir = '.ctx', excludes = [] } = {}) {
   const absRoot = resolve(root);
-  const manifestPath = join(absRoot, outDir, 'manifest.json');
+  const manifestPath = resolve(absRoot, outDir, 'manifest.json');
   let text;
   try {
     text = await readFile(manifestPath, 'utf8');

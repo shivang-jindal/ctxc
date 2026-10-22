@@ -142,12 +142,12 @@ node src/cli.js check                            # CI gate: exit 1 when the comm
 node src/cli.js ask "how does auth work" --top 5 # local retrieval over symbols.json
 node src/cli.js symbols --kind function --format json
 node src/cli.js watch <repo>                     # debounced rebuild on change
-node --test test/                                # 26 tests
+node --test test/                                # 31 tests
 ```
 
 ## v0 status
 
-**Shipped, covered by 26 passing tests:**
+**Shipped, covered by 31 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
@@ -160,6 +160,9 @@ node --test test/                                # 26 tests
   matches the tree or the build config changed
 - **Ask/symbols**: retrieval with `--kind`, `--scope`, `--top` and text/json
   output; `export` dumps any artifact; `watch` rebuilds on change (debounced)
+- **Export graph**: `ctxc export graph [--format json|dot]` renders the built
+  `.ctx/` import graph as JSON (`{nodes:[{id,path,loc}],edges:[{from,to}]}`) or
+  escaped DOT; missing `.ctx/` exits 3, empty graph is valid output
 - **Tests**: per-language scanner fixtures (string/comment false positives,
   template literals, multiline imports, depth edge cases), MAP/symbols
   determinism across rebuilds, ignore handling, staleness transitions,

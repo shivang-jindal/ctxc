@@ -1,5 +1,5 @@
 // Import resolution, call-edge resolution, communities, hotspots.
-import { posixJoin, toPosix, byString } from './util.js';
+import { posixJoin, toPosix, byString, stableJson } from './util.js';
 import { resolutionVariants } from './languages.js';
 
 function dirname(rel) {
@@ -125,6 +125,41 @@ export function resolveCallEdges(records, symbols, maxPerFile = 40) {
   }
   edges.sort((a, b) => byString(a.from, b.from) || byString(a.to, b.to) || byString(a.kind, b.kind));
   return edges;
+}
+
+/**
+ * Exportable import graph built from a loaded .ctx/symbols.json index.
+ * Nodes are the indexed files; edges are the resolved import edges only
+ * (unresolved specifiers are not files, so they never become nodes).
+ * Deterministic ordering: nodes by id, edges by (from, to).
+ */
+export function graphFromIndex(index) {
+  const nodes = index.files
+    .map((f) => ({ id: f.path, path: f.path, loc: f.loc }))
+    .sort((a, b) => byString(a.id, b.id));
+  const edges = index.edges
+    .filter((e) => e.kind === 'imports' && e.resolved)
+    .map((e) => ({ from: e.from, to: e.to }))
+    .sort((a, b) => byString(a.from, b.from) || byString(a.to, b.to));
+  return { nodes, edges };
+}
+
+/** Deterministic JSON rendering of a graph (2-space indent + trailing newline). */
+export function graphToJson(graph) {
+  return stableJson(graph);
+}
+
+/** Quote a DOT identifier, escaping backslashes and quotes. */
+function dotQuote(value) {
+  return '"' + String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+}
+
+/** Render a graph as DOT: `digraph ctx { "a" -> "b"; }`. */
+export function graphToDot(graph) {
+  const lines = ['digraph ctx {'];
+  for (const e of graph.edges) lines.push(`  ${dotQuote(e.from)} -> ${dotQuote(e.to)};`);
+  lines.push('}');
+  return lines.join('\n') + '\n';
 }
 
 /** Connected components over resolved import edges. Deterministic ordering. */
