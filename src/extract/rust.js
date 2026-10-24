@@ -37,6 +37,13 @@ export function extractRust({ content }) {
     const trimmed = line.trim();
     if (!trimmed) continue;
 
+    // Pop contexts whose bodies have closed. Without this the array only
+    // grows: a stale `impl` keeps matching same-depth fns later in the file
+    // (a fn inside a following `mod` at the same depth gets labeled a method
+    // of the old impl).
+    const depth = currentDepth(bare, i);
+    while (contexts.length && contexts[contexts.length - 1].bodyDepth > depth) contexts.pop();
+
     // ---- imports ----
     if (pendingUse !== null) {
       pendingUse += ' ' + trimmed;
@@ -66,7 +73,12 @@ export function extractRust({ content }) {
     // ---- declarations ----
     let m = trimmed.match(FN_RE);
     if (m) {
-      const ctx = contexts.find((c) => c.bodyDepth === currentDepth(bare, i));
+      // innermost matching context (scan from the top of the stack), so a fn
+      // in a nested impl/mod attaches to the nearest enclosing body
+      let ctx = null;
+      for (let ci = contexts.length - 1; ci >= 0; ci--) {
+        if (contexts[ci].bodyDepth === depth) { ctx = contexts[ci]; break; }
+      }
       symbols.push({
         name: m[1],
         kind: ctx && ctx.type === 'impl' ? 'method' : 'function',

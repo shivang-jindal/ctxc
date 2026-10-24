@@ -102,8 +102,14 @@ export function search(index, query, { top = 8, kind = null, scope = null } = {}
 }
 
 function scopeRe(glob) {
-  // simple path scope: '*' within segment, '**' across, plain substring otherwise
-  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
+  // path scope: '**' crosses segments ('src/**' matches src/a/b.js),
+  // '*' stays within one segment. The old all-`*` replace turned '**' into
+  // '[^/]*[^/]*', so --scope 'src/**' never matched nested paths.
+  const escaped = glob.replace(/(\*\*|\*|[^*]+)/g, (part) => {
+    if (part === '**') return '.*';
+    if (part === '*') return '[^/]*';
+    return part.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  });
   return new RegExp(`^${escaped}$|^.*${escaped}.*$`);
 }
 

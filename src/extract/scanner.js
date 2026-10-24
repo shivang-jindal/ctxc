@@ -256,7 +256,10 @@ export function scanLines(content, lang) {
     codeLine += ' ';
     bareLine += ' ';
   }
-  flush();
+  // flush() on '\n' already pushed the last line — flush unconditionally here
+  // only when chars are pending, or every file ending in a newline would gain
+  // a phantom empty line (LOC counts and last line numbers off by one).
+  if (rawLine !== '' || codeLine !== '' || bareLine !== '') flush();
   return { raw, code, bare };
 }
 

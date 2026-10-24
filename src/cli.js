@@ -22,7 +22,8 @@ Usage:
       --exclude <glob>           repeatable; merged with .ctxignore
       --quiet                    no stdout on success
       --format human|json        progress output (default: human)
-  ctxc check                     CI mode: exit 1 if .ctx/ is stale
+  ctxc check [path]              CI mode: exit 1 if .ctx/ is stale
+      --out <dir> · --exclude <glob>   same semantics as build
   ctxc ask <query...>            retrieval over .ctx/symbols.json
       --top <n>                  max results (default: 8)
       --kind <kind>              filter by symbol kind
@@ -65,8 +66,14 @@ function getFlags(rest, known) {
         out[name] = value === undefined ? true : value !== 'false';
       } else {
         if (value === undefined) {
+          // Lookahead guard: `ctxc symbols --top --format json` used to eat
+          // "--format" as the value of --top, then fail on "json" as an
+          // unknown positional — a confusing trail for a simple typo.
+          const next = rest[i + 1];
+          if (next === undefined || next.startsWith('--')) {
+            throw new UsageError(`option --${name} requires a value`);
+          }
           value = rest[++i];
-          if (value === undefined) throw new UsageError(`option --${name} requires a value`);
         }
         if (!out[name]) out[name] = [];
         out[name].push(value);
@@ -80,6 +87,15 @@ function getFlags(rest, known) {
 
 function first(flag) {
   return Array.isArray(flag) ? flag[0] : flag;
+}
+
+// --top must be a positive integer: parseInt(...) || 8 silently turned
+// "--top 0" (and NaN) into the default, hiding the typo entirely.
+function parseTop(raw, dflt) {
+  if (raw === undefined) return dflt;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new UsageError(`--top must be a positive integer (got "${raw}")`);
+  return n;
 }
 
 async function pathExists(p) {
@@ -97,8 +113,9 @@ async function loadIndexFrom(cwd, outDir) {
   try {
     text = await readFile(p, 'utf8');
   } catch {
+    // exit 3 (missing/partial build), consistent with `export graph`
     throw Object.assign(new Error(`no ${outDir}/symbols.json found — run \`ctxc build\` first`), {
-      exitCode: 1,
+      exitCode: 3,
     });
   }
   return loadIndex(text);
@@ -180,12 +197,18 @@ export async function main(argv, io = {}) {
     }
 
     case 'check': {
-      const flags = getFlags(rest, { out: 'string', help: 'bool' });
+      // --exclude and the positional path must be accepted here: `ctxc build
+      // --exclude 'dist/**' && ctxc check` used to fail — check re-discovered
+      // WITHOUT the exclude, flagging every excluded file as "new file not in
+      // manifest" plus a configHash mismatch. The same path must also be
+      // threaded so `ctxc check <path>` mirrors `ctxc build <path>`.
+      const flags = getFlags(rest, { out: 'string', exclude: 'string', help: 'bool' });
       if (flags.help) {
-        line('usage: ctxc check');
+        line('usage: ctxc check [path] [--out <dir>] [--exclude <glob>]');
         return 0;
       }
-      const result = await runCheck({ root: cwd, outDir: first(flags.out) || '.ctx' });
+      const root = resolve(cwd, flags._[0] || '.');
+      const result = await runCheck({ root, outDir: first(flags.out) || '.ctx', excludes: flags.exclude || [] });
       line(result.message);
       return result.code;
     }
@@ -209,7 +232,7 @@ export async function main(argv, io = {}) {
       if (format !== 'text' && format !== 'json') throw new UsageError('--format must be text or json');
       const index = await loadIndexFrom(cwd, first(flags.out) || '.ctx');
       const results = search(index, query, {
-        top: parseInt(first(flags.top) || '8', 10) || 8,
+        top: parseTop(first(flags.top), 8),
         kind: first(flags.kind) || null,
         scope: first(flags.scope) || null,
       });
@@ -233,7 +256,7 @@ export async function main(argv, io = {}) {
       if (format !== 'text' && format !== 'json') throw new UsageError('--format must be text or json');
       const index = await loadIndexFrom(cwd, first(flags.out) || '.ctx');
       const topRaw = first(flags.top);
-      const top = topRaw ? parseInt(topRaw, 10) : null;
+      const top = parseTop(topRaw, null);
       const symbols = querySymbols(index, flags._.join(' '), {
         kind: first(flags.kind) || null,
         top: top || null,
@@ -276,7 +299,7 @@ export async function main(argv, io = {}) {
         text = await readFile(p, 'utf8');
       } catch {
         stderr(`ctxc: ${first(flags.out) || '.ctx'}/${file} not found — run \`ctxc build\` first\n`);
-        return 1;
+        return 3;
       }
       stdout(text);
       return 0;
@@ -349,9 +372,9 @@ export async function run(argv = process.argv.slice(2)) {
       process.stderr.write('run `ctxc --help` for usage\n');
       return 2;
     }
-    if (e && e.exitCode === 1) {
+    if (e && Number.isInteger(e.exitCode)) {
       process.stderr.write(`ctxc: ${e.message}\n`);
-      return 1;
+      return e.exitCode;
     }
     process.stderr.write(`ctxc: internal error: ${(e && e.message) || e}\n`);
     if (process.env.CTXC_DEBUG && e && e.stack) process.stderr.write(e.stack + '\n');

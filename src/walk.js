@@ -1,6 +1,6 @@
 // Deterministic file discovery honoring .gitignore / .ctxignore / excludes.
 import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, relative, isAbsolute, sep } from 'node:path';
 import { parseIgnore, IgnoreSet } from './ignore.js';
 import { toPosix, byString } from './util.js';
 
@@ -38,9 +38,16 @@ function ignoredBy(sets, rel, isDir) {
  * `rel` paths always use posix separators.
  */
 export async function discover(root, { excludes = [], outDir = '.ctx' } = {}) {
-  const outRel = toPosix(outDir).replace(/^\.?\//, '').replace(/\/$/, '');
-  const rootSetRules = [];
+  // --out may be absolute (--out C:/x/.ctx) or escape the root (--out ../.ctx);
+  // walked rel paths can never equal those, so the out dir was never excluded
+  // and the build hashed its own outputs — making `ctxc check` stale forever.
+  // Translate to the true root-relative form (sentinel when outside root).
   const rootAbs = join(root);
+  const absOut = resolve(rootAbs, outDir);
+  const relOut = relative(rootAbs, absOut);
+  const outside = relOut === '..' || relOut.startsWith(`..${sep}`) || isAbsolute(relOut);
+  const outRel = !outside && relOut ? toPosix(relOut) : ' ctxc-out-outside-root';
+  const rootSetRules = [];
   for (const name of IGNORE_FILES) {
     try {
       const text = await readFile(join(rootAbs, name), 'utf8');

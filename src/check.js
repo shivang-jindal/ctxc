@@ -13,7 +13,7 @@ export async function runCheck({ root = process.cwd(), outDir = '.ctx', excludes
     text = await readFile(manifestPath, 'utf8');
   } catch {
     return {
-      code: 1,
+      code: 3, // missing/partial build, not "stale" — nothing to compare against
       message: `no ${outDir}/manifest.json found — run \`ctxc build\` first`,
     };
   }
@@ -21,7 +21,7 @@ export async function runCheck({ root = process.cwd(), outDir = '.ctx', excludes
   try {
     manifest = JSON.parse(text);
   } catch {
-    return { code: 1, message: `${outDir}/manifest.json is corrupt — run \`ctxc build\`` };
+    return { code: 3, message: `${outDir}/manifest.json is corrupt — run \`ctxc build\`` };
   }
 
   const { files: discovered, ignorePatterns } = await discover(absRoot, { excludes, outDir });

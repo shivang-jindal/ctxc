@@ -1,6 +1,7 @@
 // ctxc watch — debounced rebuilds on filesystem changes.
 // Testable: watcher factory and timers are injectable.
 import { watch as fsWatch } from 'node:fs';
+import { resolve, relative, isAbsolute } from 'node:path';
 
 export function defaultWatcherFactory(root, onChange) {
   const cb = (event, filename) => onChange(event, filename == null ? '' : String(filename));
@@ -11,16 +12,18 @@ export function defaultWatcherFactory(root, onChange) {
   }
 }
 
-function isInternalPath(filename, outDir) {
+function isInternalPath(filename, root, outDir) {
   if (!filename) return false;
   const norm = filename.replace(/\\/g, '/');
-  return (
-    norm === outDir ||
-    norm.startsWith(outDir + '/') ||
-    norm.includes('/.git/') ||
-    norm.startsWith('.git/') ||
-    norm === '.git'
-  );
+  // .git events are root-relative in every backend
+  if (norm.includes('/.git/') || norm.startsWith('.git/') || norm === '.git') return true;
+  // outDir may be relative (default .ctx) or absolute (--out C:/x/.ctx) —
+  // resolving both sides catches absolute out dirs too, so rebuilding into
+  // them doesn't re-trigger the watcher (infinite rebuild loop).
+  const abs = isAbsolute(filename) ? filename : resolve(root, filename);
+  const outAbs = resolve(root, outDir);
+  const rel = relative(outAbs, abs);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
 /**
@@ -64,7 +67,7 @@ export function startWatch({
   }
 
   const watcher = watcherFactory(root, (event, filename) => {
-    if (isInternalPath(filename, outDir)) return;
+    if (isInternalPath(filename, root, outDir)) return;
     if (timer) clearTimeoutFn(timer);
     timer = setTimeoutFn(() => {
       timer = null;
