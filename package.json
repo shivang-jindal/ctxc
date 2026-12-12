@@ -1,5 +1,5 @@
 {
-  "name": "ctxc",
+  "name": "@shivang-jindal/ctxc",
   "version": "0.1.0",
   "description": "ctxc — the context compiler: one command turns any repo into a compact, agent-ready map (.ctx/).",
   "type": "module",
@@ -21,5 +21,11 @@
     "static-analysis",
     "symbols",
     "code-intelligence"
+  ],
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ]
 }

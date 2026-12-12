@@ -1,11 +1,28 @@
 # ctxc — the context compiler
 
+[![ci](https://github.com/shivang-jindal/ctxc/actions/workflows/ci.yml/badge.svg)](https://github.com/shivang-jindal/ctxc/actions/workflows/ci.yml)
+
 > **One command turns any repo into a compact, agent-ready map.**
 > `ctxc build` → `.ctx/` — the linker step for AI coding agents.
 
 **Archetype:** CLI + open spec (Rust/Go core, TS bindings) · **Buzz:** 🔥🔥🔥🔥🔥 · **Moat:** standard
 
 ---
+
+## Install
+
+Requires Node.js >= 20. Zero dependencies — nothing to install besides this package.
+
+```bash snipci="skip reason=install"
+npm install -g @shivang-jindal/ctxc    # or: npx @shivang-jindal/ctxc --help (no install)
+ctxc --help
+```
+
+## 60-second demo
+
+```bash snipci="skip reason=demo"
+node src/cli.js build <repo> --out <repo>/.ctx
+```
 
 ## The problem
 
