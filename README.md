@@ -159,12 +159,12 @@ node src/cli.js check                            # CI gate: exit 1 when the comm
 node src/cli.js ask "how does auth work" --top 5 # local retrieval over symbols.json
 node src/cli.js symbols --kind function --format json
 node src/cli.js watch <repo>                     # debounced rebuild on change
-node --test test/                                # 31 tests
+node --test test/                                # 36 tests
 ```
 
 ## v0 status
 
-**Shipped, covered by 31 passing tests:**
+**Shipped, covered by 36 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
@@ -195,6 +195,6 @@ an MCP server exposing `ask` to editors.
 `ctxc build` keeps a parse cache in `.ctx/parse-cache.json` keyed by file
 content hash, so unchanged files are not re-parsed on the next build (or in
 `ctxc watch`). The cache can never change the output: a warm build is
-byte-identical to a cold one, and it is invalidated automatically when ctxc
+identical to a cold build (only the manifest timing field differs), and it is invalidated automatically when ctxc
 is upgraded or the cache is corrupt. Use `ctxc build --no-cache` to bypass it,
 and `ctxc clean` removes it with the rest of `.ctx/`.

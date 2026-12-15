@@ -35,6 +35,26 @@ function emptyCache() {
   return { version: PARSE_CACHE_VERSION, ctxcVersion: CTXC_VERSION, entries: {} };
 }
 
+/**
+ * An entry is reusable only if it is well-formed AND belongs to this file:
+ * the stored extraction carries its own `rel`, so a poisoned entry (file A's
+ * hash paired with file B's extraction) is rejected instead of silently
+ * changing the output.
+ */
+function isUsableCacheEntry(entry, rel, hash) {
+  if (!entry || typeof entry !== 'object' || entry.hash !== hash) return false;
+  const ext = entry.extracted;
+  if (!ext || typeof ext !== 'object' || ext.rel !== rel) return false;
+  if (
+    !Array.isArray(ext.symbols) ||
+    !Array.isArray(ext.imports) ||
+    !Array.isArray(ext.callNames)
+  ) {
+    return false;
+  }
+  return typeof ext.loc === 'number' && Number.isFinite(ext.loc);
+}
+
 async function readParseCache(outAbs) {
   try {
     const data = JSON.parse(await readFile(join(outAbs, PARSE_CACHE), 'utf8'));
@@ -127,7 +147,12 @@ export async function runBuild(options = {}) {
     const language = detectLanguage(rec.rel);
     languageByPath.set(rec.rel, language || 'other');
     const cached = previousCache.entries[rec.rel];
-    if (cached && cached.hash === fileHashes[rec.rel] && cached.extracted && cached.extracted.language === language) {
+    if (
+      cached &&
+      cached.extracted &&
+      cached.extracted.language === language &&
+      isUsableCacheEntry(cached, rec.rel, fileHashes[rec.rel])
+    ) {
       extracted.push(cached.extracted);
       if (cached.approximate) approximateFiles.push(rec.rel);
       nextEntries[rec.rel] = cached;

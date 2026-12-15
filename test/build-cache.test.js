@@ -69,6 +69,32 @@ test('cache:false never reuses, corrupt cache falls back to a cold build', async
   assert.equal(bumped.reused, 0);
 });
 
+test('malformed or foreign cache entries are ignored, not trusted', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const cachePath = join(repo, '.ctx', 'parse-cache.json');
+  const cache = JSON.parse(await readFile(cachePath, 'utf8'));
+  const [a, b] = Object.keys(cache.entries);
+  assert.ok(a && b, 'fixture needs at least two files');
+  const origA = cache.entries[a];
+  const origB = cache.entries[b];
+
+  // Malformed: valid JSON, extraction missing the arrays (used to crash).
+  cache.entries[a] = { hash: origA.hash, extracted: { rel: a, language: origA.extracted.language, loc: 1 } };
+  // Poisoned: b's hash paired with a's extraction (used to change the output).
+  cache.entries[b] = { hash: origB.hash, extracted: origA.extracted };
+  await writeText(cachePath, JSON.stringify(cache));
+
+  const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(warm.reused, Object.keys(cache.entries).length - 2, 'both bad entries re-parsed');
+  const warmArtifacts = await snapshot(repo);
+
+  await rm(join(repo, '.ctx'), { recursive: true, force: true });
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.deepEqual(warmArtifacts, await snapshot(repo), 'bad entries must not change the output');
+});
+
 test('entries for deleted files are pruned from the cache', async (t) => {
   const repo = await tempRepo();
   t.after(() => cleanup(repo));
