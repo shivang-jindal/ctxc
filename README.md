@@ -189,3 +189,12 @@ node --test test/                                # 31 tests
 Ruby, PHP, C#), tree-sitter-grade AST parsing, cross-package import
 resolution, incremental rebuilds, per-ecosystem `.ctxignore` templates, and
 an MCP server exposing `ask` to editors.
+
+## Incremental builds
+
+`ctxc build` keeps a parse cache in `.ctx/parse-cache.json` keyed by file
+content hash, so unchanged files are not re-parsed on the next build (or in
+`ctxc watch`). The cache can never change the output: a warm build is
+byte-identical to a cold one, and it is invalidated automatically when ctxc
+is upgraded or the cache is corrupt. Use `ctxc build --no-cache` to bypass it,
+and `ctxc clean` removes it with the rest of `.ctx/`.

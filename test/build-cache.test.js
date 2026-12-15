@@ -1,0 +1,84 @@
+// Incremental parse cache: a warm build must reuse unchanged files and stay
+// byte-identical to a cold build (the cache may never change the output).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readFile, rm } from 'node:fs/promises';
+import { runBuild } from '../src/build.js';
+import { tempRepo, cleanup, writeText } from './helpers.js';
+
+const fakeExec = async () => ({ code: 1, stdout: '', stderr: 'git unavailable in tests' });
+const ARTIFACTS = ['MAP.md', 'symbols.json', 'conventions.md', 'glossary.md'];
+
+async function snapshot(repo) {
+  const out = {};
+  for (const name of ARTIFACTS) out[name] = await readFile(join(repo, '.ctx', name), 'utf8');
+  return out;
+}
+
+test('warm build reuses unchanged files and produces identical artifacts', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+
+  const cold = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(cold.reused, 0);
+  const coldArtifacts = await snapshot(repo);
+
+  const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(warm.reused, cold.stats.files, 'every unchanged file is reused');
+  assert.deepEqual(await snapshot(repo), coldArtifacts, 'cache must not change the output');
+});
+
+test('one changed file is re-parsed, the rest reused, output matches a cold build', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  const first = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+
+  const target = join(repo, 'src', 'index.js');
+  const content = await readFile(target, 'utf8');
+  await writeText(target, content + '\nexport const cacheProbe = 1;\n');
+
+  const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(warm.reused, first.stats.files - 1, 'only the changed file is re-parsed');
+  const warmArtifacts = await snapshot(repo);
+
+  // Cold rebuild of the same tree: the cached output must match it exactly.
+  await rm(join(repo, '.ctx'), { recursive: true, force: true });
+  const cold = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(cold.reused, 0);
+  assert.deepEqual(warmArtifacts, await snapshot(repo));
+});
+
+test('cache:false never reuses, corrupt cache falls back to a cold build', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  const cold = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const noCache = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec, cache: false });
+  assert.equal(noCache.reused, 0);
+
+  await writeText(join(repo, '.ctx', 'parse-cache.json'), '{not json');
+  const recovered = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(recovered.reused, 0, 'corrupt cache is discarded, not fatal');
+  assert.equal(recovered.stats.files, cold.stats.files);
+
+  // A version bump invalidates the cache.
+  const cache = JSON.parse(await readFile(join(repo, '.ctx', 'parse-cache.json'), 'utf8'));
+  cache.ctxcVersion = '0.0.0-other';
+  await writeText(join(repo, '.ctx', 'parse-cache.json'), JSON.stringify(cache));
+  const bumped = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.equal(bumped.reused, 0);
+});
+
+test('entries for deleted files are pruned from the cache', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const cache = JSON.parse(await readFile(join(repo, '.ctx', 'parse-cache.json'), 'utf8'));
+  const rel = Object.keys(cache.entries)[0];
+  assert.ok(rel);
+  await rm(join(repo, rel));
+  const rebuilt = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const after = JSON.parse(await readFile(join(repo, '.ctx', 'parse-cache.json'), 'utf8'));
+  assert.equal(after.entries[rel], undefined, 'deleted file must not linger in the cache');
+  assert.equal(rebuilt.stats.files, Object.keys(after.entries).length);
+});
