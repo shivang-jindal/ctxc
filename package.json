@@ -1,5 +1,5 @@
 ﻿{
-  "name": "@shivang-jindal/ctxc",
+  "name": "@nexhigh/ctxc",
   "version": "0.1.0",
   "description": "ctxc â€” the context compiler: one command turns any repo into a compact, agent-ready map (.ctx/).",
   "type": "module",
