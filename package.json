@@ -4,7 +4,7 @@
   "description": "ctxc â€” the context compiler: one command turns any repo into a compact, agent-ready map (.ctx/).",
   "type": "module",
   "bin": {
-    "ctxc": "./src/cli.js"
+    "ctxc": "src/cli.js"
   },
   "scripts": {
     "test": "node --test test/"
