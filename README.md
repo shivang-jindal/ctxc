@@ -160,7 +160,7 @@ node src/cli.js check                            # CI gate: exit 1 when the comm
 node src/cli.js ask "how does auth work" --top 5 # local retrieval over symbols.json
 node src/cli.js symbols --kind function --format json
 node src/cli.js watch <repo>                     # debounced rebuild on change
-node --test test/                                # 68 tests
+node --test test/                                # 69 tests
 node src/cli.js clean [repo]                     # remove <repo>/.ctx
 node src/cli.js mcp <repo>                       # serve .ctx/ over MCP (stdio)
 ```
@@ -186,8 +186,7 @@ artifacts to serve.
 
 ## v0 status
 
-**Shipped, covered by 68 passing tests:**
-**Shipped, covered by 68 passing tests:**
+**Shipped, covered by 69 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go

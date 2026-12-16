@@ -116,6 +116,78 @@ test('a poisoned entry (another file extraction) is rejected', async (t) => {
   assert.deepEqual(warmArtifacts, await snapshot(repo), 'a foreign extraction must not leak into the output');
 });
 
+test('any malformed cache entry is treated as a miss, never a crash', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const cachePath = join(repo, '.ctx', 'parse-cache.json');
+  const valid = JSON.parse(await readFile(cachePath, 'utf8'));
+  const [key] = Object.keys(valid.entries);
+  assert.ok(key, 'fixture needs at least one file');
+  const good = valid.entries[key];
+
+  // Every variant is valid JSON with the right hash/rel where it matters,
+  // so only shape validation can reject it.
+  const variants = {
+    'entry is a number': 42,
+    'entry is null': null,
+    'entry is an array': [],
+    'hash is not a string': { ...good, hash: 7 },
+    'extracted is missing': { hash: good.hash },
+    'extracted is a string': { hash: good.hash, extracted: 'nope' },
+    'extracted.rel points elsewhere': { ...good, extracted: { ...good.extracted, rel: 'elsewhere.js' } },
+    'symbols is not an array': { ...good, extracted: { ...good.extracted, symbols: {} } },
+    'a symbol is null': { ...good, extracted: { ...good.extracted, symbols: [null] } },
+    'a symbol is empty': { ...good, extracted: { ...good.extracted, symbols: [{}] } },
+    'a symbol name is not a string': {
+      ...good,
+      extracted: { ...good.extracted, symbols: [{ name: 1, kind: 'function', line: 1 }] },
+    },
+    'a symbol line is not a number': {
+      ...good,
+      extracted: { ...good.extracted, symbols: [{ name: 'x', kind: 'function', line: '1' }] },
+    },
+    'a symbol parent is not a string': {
+      ...good,
+      extracted: { ...good.extracted, symbols: [{ name: 'x', kind: 'function', line: 1, parent: 42 }] },
+    },
+    'decorators contain non-strings': {
+      ...good,
+      extracted: { ...good.extracted, symbols: [{ name: 'x', kind: 'function', line: 1, decorators: [42] }] },
+    },
+    'imports contain non-strings': { ...good, extracted: { ...good.extracted, imports: [42] } },
+    'callNames is not an array': { ...good, extracted: { ...good.extracted, callNames: 'nope' } },
+    'loc is negative': { ...good, extracted: { ...good.extracted, loc: -5 } },
+    'loc is a string': { ...good, extracted: { ...good.extracted, loc: '1' } },
+    'approximate is not a boolean': { ...good, approximate: 'yes' },
+  };
+
+  for (const [label, bad] of Object.entries(variants)) {
+    const entries = {};
+    for (const rel of Object.keys(valid.entries)) entries[rel] = bad;
+    await writeText(cachePath, JSON.stringify({ ...valid, entries }));
+    const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec }); // must not throw
+    assert.equal(warm.reused, 0, `${label}: no entry may be reused`);
+  }
+
+  // The entries container itself must be a plain object map.
+  for (const [label, entries] of Object.entries({
+    'entries is an array': [],
+    'entries is a string': 'nope',
+    'entries is null': null,
+  })) {
+    await writeText(cachePath, JSON.stringify({ ...valid, entries }));
+    const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+    assert.equal(warm.reused, 0, `${label}: cache must be discarded`);
+  }
+
+  // After all that abuse the output still equals a cold build.
+  const warmArtifacts = await snapshot(repo);
+  await rm(join(repo, '.ctx'), { recursive: true, force: true });
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.deepEqual(warmArtifacts, await snapshot(repo));
+});
+
 test('entries for deleted files are pruned from the cache', async (t) => {
   const repo = await tempRepo();
   t.after(() => cleanup(repo));

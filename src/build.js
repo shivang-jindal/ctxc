@@ -42,14 +42,25 @@ function emptyCache() {
  * changing the output.
  */
 function isUsableCacheEntry(entry, rel, hash) {
-  if (!entry || typeof entry !== 'object' || entry.hash !== hash) return false;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry) || entry.hash !== hash) return false;
+  if (entry.approximate !== undefined && typeof entry.approximate !== 'boolean') return false;
   const ext = entry.extracted;
-  if (!ext || typeof ext !== 'object' || ext.rel !== rel) return false;
+  if (!ext || typeof ext !== 'object' || Array.isArray(ext) || ext.rel !== rel) return false;
   if (typeof ext.loc !== 'number' || !Number.isFinite(ext.loc) || ext.loc < 0) return false;
   if (
     !Array.isArray(ext.symbols) ||
     !ext.symbols.every(
-      (s) => s && typeof s === 'object' && typeof s.name === 'string' && typeof s.kind === 'string' && Number.isFinite(s.line)
+      (s) =>
+        s &&
+        typeof s === 'object' &&
+        typeof s.name === 'string' &&
+        typeof s.kind === 'string' &&
+        Number.isFinite(s.line) &&
+        (s.parent === undefined || s.parent === null || typeof s.parent === 'string') &&
+        (s.signature === undefined || s.signature === null || typeof s.signature === 'string') &&
+        (s.doc === undefined || s.doc === null || typeof s.doc === 'string') &&
+        (s.decorators === undefined || (Array.isArray(s.decorators) && s.decorators.every((d) => typeof d === 'string'))) &&
+        (s.approximate === undefined || typeof s.approximate === 'boolean')
     )
   ) {
     return false;
@@ -67,7 +78,8 @@ async function readParseCache(outAbs) {
       data.version === PARSE_CACHE_VERSION &&
       data.ctxcVersion === CTXC_VERSION &&
       data.entries &&
-      typeof data.entries === 'object'
+      typeof data.entries === 'object' &&
+      !Array.isArray(data.entries)
     ) {
       return data;
     }
