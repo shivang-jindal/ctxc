@@ -45,14 +45,18 @@ function isUsableCacheEntry(entry, rel, hash) {
   if (!entry || typeof entry !== 'object' || entry.hash !== hash) return false;
   const ext = entry.extracted;
   if (!ext || typeof ext !== 'object' || ext.rel !== rel) return false;
+  if (typeof ext.loc !== 'number' || !Number.isFinite(ext.loc) || ext.loc < 0) return false;
   if (
     !Array.isArray(ext.symbols) ||
-    !Array.isArray(ext.imports) ||
-    !Array.isArray(ext.callNames)
+    !ext.symbols.every(
+      (s) => s && typeof s === 'object' && typeof s.name === 'string' && typeof s.kind === 'string' && Number.isFinite(s.line)
+    )
   ) {
     return false;
   }
-  return typeof ext.loc === 'number' && Number.isFinite(ext.loc);
+  if (!Array.isArray(ext.imports) || !ext.imports.every((i) => typeof i === 'string')) return false;
+  if (!Array.isArray(ext.callNames) || !ext.callNames.every((c) => typeof c === 'string')) return false;
+  return true;
 }
 
 async function readParseCache(outAbs) {

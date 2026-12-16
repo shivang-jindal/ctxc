@@ -82,8 +82,11 @@ test('malformed or foreign cache entries are ignored, not trusted', async (t) =>
 
   // Malformed: valid JSON, extraction missing the arrays (used to crash).
   cache.entries[a] = { hash: origA.hash, extracted: { rel: a, language: origA.extracted.language, loc: 1 } };
-  // Poisoned: b's hash paired with a's extraction (used to change the output).
-  cache.entries[b] = { hash: origB.hash, extracted: origA.extracted };
+  // Malformed deeper: right shape, wrong element types (crashed on 'name').
+  cache.entries[b] = {
+    hash: origB.hash,
+    extracted: { ...origB.extracted, symbols: [null], imports: [42], callNames: 'nope', loc: -5 },
+  };
   await writeText(cachePath, JSON.stringify(cache));
 
   const warm = await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
@@ -93,6 +96,24 @@ test('malformed or foreign cache entries are ignored, not trusted', async (t) =>
   await rm(join(repo, '.ctx'), { recursive: true, force: true });
   await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
   assert.deepEqual(warmArtifacts, await snapshot(repo), 'bad entries must not change the output');
+});
+
+test('a poisoned entry (another file extraction) is rejected', async (t) => {
+  const repo = await tempRepo();
+  t.after(() => cleanup(repo));
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const cachePath = join(repo, '.ctx', 'parse-cache.json');
+  const cache = JSON.parse(await readFile(cachePath, 'utf8'));
+  const [a, b] = Object.keys(cache.entries);
+  assert.ok(a && b, 'fixture needs at least two files');
+  cache.entries[b] = { hash: cache.entries[b].hash, extracted: cache.entries[a].extracted };
+  await writeText(cachePath, JSON.stringify(cache));
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  const warmArtifacts = await snapshot(repo);
+
+  await rm(join(repo, '.ctx'), { recursive: true, force: true });
+  await runBuild({ root: repo, outDir: '.ctx', exec: fakeExec });
+  assert.deepEqual(warmArtifacts, await snapshot(repo), 'a foreign extraction must not leak into the output');
 });
 
 test('entries for deleted files are pruned from the cache', async (t) => {
