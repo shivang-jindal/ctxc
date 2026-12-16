@@ -6,6 +6,7 @@ All notable changes to `ctxc` are documented here. Format: Keep a Changelog; ver
 
 ### Added
 
+- `ctxc mcp [path] [--out <dir>] [--stdio]`: zero-dependency MCP server over stdio (JSON-RPC 2.0, newline-delimited). Tools `ask`, `symbols`, `artifact` and `check`; resources `ctxc://MAP.md`, `ctxc://conventions.md`, `ctxc://glossary.md` and `ctxc://graph`. Handles `initialize` version negotiation, notifications, protocol errors and JSON-RPC batches.
 - `ctxc clean [path] [--out <dir>]`: the positional path is now honored like every other command (it used to be silently ignored, cleaning the cwd instead).
 
 ### Changed

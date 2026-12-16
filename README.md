@@ -86,7 +86,8 @@ it, you're not a tool — you're the linker.
 **v0 (weekend):** `ctxc build` → `MAP.md` (entry points, module graph, top-level
 dirs) + `symbols.db` (tree-sitter → SQLite FTS). Node/Python/Go/Rust.
 **v1:** incremental builds (file hash cache), `ctxc ask` BM25 retrieval,
-`conventions.md` detection, `--check` CI mode, GitHub Action.
+`conventions.md` detection, `--check` CI mode, GitHub Action, `ctxc mcp`
+(context map over MCP for agents).
 **v2:** embeddings (optional, on-device), `.ctx` spec v1 + RFC process, editor
 plugins, `ctxc sync` for monorepos, badge for README.
 
@@ -159,14 +160,34 @@ node src/cli.js check                            # CI gate: exit 1 when the comm
 node src/cli.js ask "how does auth work" --top 5 # local retrieval over symbols.json
 node src/cli.js symbols --kind function --format json
 node src/cli.js watch <repo>                     # debounced rebuild on change
-node --test test/                                # 48 tests
+node --test test/                                # 68 tests
 node src/cli.js clean [repo]                     # remove <repo>/.ctx
+node src/cli.js mcp <repo>                       # serve .ctx/ over MCP (stdio)
 ```
+
+## Use from an agent (MCP)
+
+`ctxc mcp [repo]` serves the built `.ctx/` over the Model Context Protocol on
+stdio (JSON-RPC, one message per line). Tools: `ask` (ranked retrieval),
+`symbols` (direct index query), `artifact` (`MAP.md`, `conventions.md`,
+`glossary.md`, `graph`) and `check` (freshness). Resources: `ctxc://MAP.md`,
+`ctxc://conventions.md`, `ctxc://glossary.md`, `ctxc://graph`.
+
+```json
+{
+  "mcpServers": {
+    "ctxc": { "command": "ctxc", "args": ["mcp", "/path/to/repo"] }
+  }
+}
+```
+
+Run `ctxc build` first (and after big changes) so the server has fresh
+artifacts to serve.
 
 ## v0 status
 
-**Shipped, covered by 48 passing tests:**
-**Shipped, covered by 48 passing tests:**
+**Shipped, covered by 68 passing tests:**
+**Shipped, covered by 68 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
@@ -185,10 +206,16 @@ node src/cli.js clean [repo]                     # remove <repo>/.ctx
 - **Export graph**: `ctxc export graph [--format json|dot]` renders the built
   `.ctx/` import graph as JSON (`{nodes:[{id,path,loc}],edges:[{from,to}]}`) or
   escaped DOT; missing `.ctx/` exits 3, empty graph is valid output
+- **MCP server**: `ctxc mcp [path] [--out <dir>] [--stdio]` speaks JSON-RPC 2.0
+  over stdio (newline-delimited, batches supported): `initialize` version
+  negotiation, `ping`, `tools/list`/`tools/call` (`ask`, `symbols`, `artifact`,
+  `check`) and `resources/list`/`resources/read` (`ctxc://MAP.md`,
+  `ctxc://conventions.md`, `ctxc://glossary.md`, `ctxc://graph`); filesystem
+  failures come back as tool errors, malformed JSON as `-32700`
 - **Tests**: per-language scanner fixtures (string/comment false positives,
   template literals, multiline imports, depth edge cases), MAP/symbols
   determinism across rebuilds, ignore handling, staleness transitions,
-  retrieval ranking, CLI exit codes
+  retrieval ranking, CLI exit codes, MCP protocol surface and transport
 
 **Deferred (v1+, documented, not silently dropped):** more languages (Java,
 Ruby, PHP, C#), tree-sitter-grade AST parsing, cross-package import
@@ -196,10 +223,10 @@ resolution, incremental rebuilds, per-ecosystem `.ctxignore` templates, and
 an MCP server exposing `ask` to editors.
 
 ## Incremental builds
-
 `ctxc build` keeps a parse cache in `.ctx/parse-cache.json` keyed by file
 content hash, so unchanged files are not re-parsed on the next build (or in
 `ctxc watch`). The cache can never change the output: a warm build is
 identical to a cold build (only the manifest timing field differs), and it is invalidated automatically when ctxc
 is upgraded or the cache is corrupt. Use `ctxc build --no-cache` to bypass it,
 and `ctxc clean` removes it with the rest of `.ctx/`.
+resolution, incremental rebuilds, and per-ecosystem `.ctxignore` templates.

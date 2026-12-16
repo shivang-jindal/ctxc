@@ -252,6 +252,28 @@ when `--online`). Offline mode uses commit subjects alone.
 6. return spans with file:line + a one-line context snippet
 ```
 
+### 5.7 `ctxc mcp` server
+
+`ctxc mcp [path] [--out <dir>] [--stdio]` serves `.ctx/` over the Model Context
+Protocol on stdio: newline-delimited JSON-RPC 2.0 on stdin/stdout (stdout is the
+protocol channel; anything else must go to stderr). Zero dependencies.
+
+- **Lifecycle**: `initialize` negotiates `protocolVersion` (echoes a supported
+  request version, otherwise answers with the newest supported), advertises
+  `tools` + `resources`, and reports `serverInfo.name = "ctxc"`.
+  `notifications/initialized` and `ping` are handled. Notifications never get
+  a response.
+- **Tools** (`tools/list`, `tools/call`): `ask` (`query` required; `top`,
+  `kind`, `scope` optional), `symbols` (`query`, `kind`, `top`), `artifact`
+  (`MAP.md | conventions.md | glossary.md | graph`), `check`.
+- **Resources** (`resources/list`, `resources/read`): `ctxc://MAP.md`,
+  `ctxc://conventions.md`, `ctxc://glossary.md`, `ctxc://graph`.
+- **Errors**: malformed JSON `-32700`, invalid request `-32600`, unknown method
+  `-32601`, invalid tool or arguments `-32602`, unknown resource `-32002`.
+  A missing `.ctx/` is a *tool* error (`isError: true` with a build hint), not a
+  protocol error, so an agent can recover by running `ctxc build`.
+- JSON-RPC batches are supported; an empty batch is `-32600`.
+
 ## 6. Module layout
 
 ```
@@ -337,7 +359,8 @@ agents bring their own deep analysis.
 ## 11. v1 → v2 cut line
 
 Ship v1 when: 4 languages are stable, golden tests pass, warm build < 500 ms,
-`ask` relevance ≥ threshold, and the GitHub Action enforces freshness.
+`ask` relevance ≥ threshold, the GitHub Action enforces freshness, and
+`ctxc mcp` serves the map to agents over stdio.
 
-Defer to v2: embeddings, MCP server, napi bindings, per-workspace monorepo
-orchestration, editor plugins, the `.ctx` RFC process.
+Defer to v2: embeddings, napi bindings, per-workspace monorepo orchestration,
+editor plugins, the `.ctx` RFC process.
