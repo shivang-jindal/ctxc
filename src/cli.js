@@ -9,6 +9,7 @@ import { loadIndex, search, formatText, formatJson } from './ask.js';
 import { querySymbols, formatSymbolsText, formatSymbolsJson } from './symbols.js';
 import { graphFromIndex, graphToJson, graphToDot } from './graph.js';
 import { startWatch, defaultWatcherFactory } from './watch.js';
+import { createMcpServer, serveMcp } from './mcp.js';
 
 export class UsageError extends Error {}
 
@@ -38,7 +39,10 @@ Usage:
   ctxc watch [path]              rebuild on change (debounced)
       --out <dir>                output dir (default: .ctx)
       --debounce <ms>            debounce window (default: 250)
-  ctxc clean [path]             remove <path>/.ctx/
+  ctxc mcp [path]                serve .ctx/ over MCP for agents (stdio)
+      --out <dir>                output dir (default: .ctx)
+      --stdio                    stdio transport (default, and the only one)
+  ctxc clean [path]              remove <path>/.ctx/
       --out <dir>                output dir (default: .ctx)
   ctxc version                   print version
   ctxc help                      show this help
@@ -322,6 +326,24 @@ export async function main(argv, io = {}) {
       } else {
         line(`nothing to remove — ${target} does not exist`);
       }
+      return 0;
+    }
+
+    case 'mcp': {
+      const flags = getFlags(rest, { out: 'string', stdio: 'bool', help: 'bool' });
+      if (flags.help) {
+        line('usage: ctxc mcp [path] [--out <dir>] [--stdio]  (stdio transport, JSON-RPC on stdin/stdout)');
+        return 0;
+      }
+      const root = resolve(cwd, flags._[0] || '.');
+      const server = createMcpServer({ root, outDir: first(flags.out) || '.ctx' });
+      // io.stdin / io.stdoutStream let tests drive the transport without
+      // touching the process streams; the CLI passes neither.
+      await serveMcp({
+        server,
+        input: io.stdin || process.stdin,
+        output: io.stdoutStream || process.stdout,
+      });
       return 0;
     }
 
