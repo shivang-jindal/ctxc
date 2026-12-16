@@ -38,7 +38,8 @@ Usage:
   ctxc watch [path]              rebuild on change (debounced)
       --out <dir>                output dir (default: .ctx)
       --debounce <ms>            debounce window (default: 250)
-  ctxc clean                     remove .ctx/
+  ctxc clean [path]             remove <path>/.ctx/
+      --out <dir>                output dir (default: .ctx)
   ctxc version                   print version
   ctxc help                      show this help
 
@@ -309,16 +310,18 @@ export async function main(argv, io = {}) {
     case 'clean': {
       const flags = getFlags(rest, { out: 'string', help: 'bool' });
       if (flags.help) {
-        line('usage: ctxc clean');
+        line('usage: ctxc clean [path] [--out <dir>]');
         return 0;
       }
-      const outDir = first(flags.out) || '.ctx';
-      const target = resolve(cwd, outDir);
+      // [path] mirrors every other command: `ctxc clean ../repo` used to
+      // silently ignore the positional and clean the cwd instead.
+      const root = resolve(cwd, flags._[0] || '.');
+      const target = resolve(root, first(flags.out) || '.ctx');
       if (await pathExists(target)) {
         await rm(target, { recursive: true, force: true });
-        line(`removed ${outDir}/`);
+        line(`removed ${target}`);
       } else {
-        line(`nothing to remove — ${outDir}/ does not exist`);
+        line(`nothing to remove — ${target} does not exist`);
       }
       return 0;
     }

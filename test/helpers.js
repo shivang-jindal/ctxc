@@ -47,4 +47,19 @@ export async function listFiles(dir) {
   return out.sort();
 }
 
+/** In-memory stdio for exercising main(argv, io) directly. */
+export function makeIO(cwd) {
+  const out = { text: '', err: '' };
+  return {
+    cwd,
+    out,
+    stdout: (s) => {
+      out.text += s;
+    },
+    stderr: (s) => {
+      out.err += s;
+    },
+  };
+}
+
 export { readFile as readTextFile, stat };
