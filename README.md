@@ -166,7 +166,7 @@ node src/cli.js clean [repo]                     # remove <repo>/.ctx
 ## v0 status
 
 **Shipped, covered by 48 passing tests:**
-**Shipped, covered by 42 passing tests:**
+**Shipped, covered by 48 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
