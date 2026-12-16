@@ -3,7 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { discover } from './walk.js';
 import { sha256 } from './util.js';
-import { configHashOf } from './manifest.js';
+import { configHashOf, contentHashOf } from './manifest.js';
+
+// Artifacts covered by manifest.contentHash. manifest.json is excluded by
+// design: it carries the hash, so it cannot verify itself.
+const HASHED_ARTIFACTS = ['MAP.md', 'symbols.json', 'conventions.md', 'glossary.md'];
 
 export async function runCheck({ root = process.cwd(), outDir = '.ctx', excludes = [] } = {}) {
   const absRoot = resolve(root);
@@ -54,6 +58,27 @@ export async function runCheck({ root = process.cwd(), outDir = '.ctx', excludes
   const configHash = configHashOf({ ignorePatterns, excludes, outDir });
   if (manifest.configHash && manifest.configHash !== configHash) {
     problems.push('configuration changed (ignore files or excludes)');
+  }
+
+  // Artifact integrity: manifest.contentHash is the hash over the generated
+  // artifacts. Source hashes can match while .ctx/ itself was edited by hand,
+  // corrupted, or half-committed (e.g. conflict markers in MAP.md) — a CI gate
+  // for a committed .ctx/ must catch that. Older manifests without a content
+  // hash are still checked for source-tree staleness only.
+  if (typeof manifest.contentHash === 'string') {
+    const artifacts = {};
+    for (const name of HASHED_ARTIFACTS) {
+      try {
+        artifacts[name] = await readFile(resolve(absRoot, outDir, name), 'utf8');
+      } catch {
+        problems.push(`artifact missing: ${outDir}/${name} (run \`ctxc build\`)`);
+      }
+    }
+    if (Object.keys(artifacts).length === HASHED_ARTIFACTS.length) {
+      if (contentHashOf(artifacts) !== manifest.contentHash) {
+        problems.push('generated artifacts changed since the last build (content hash mismatch)');
+      }
+    }
   }
 
   if (problems.length) {

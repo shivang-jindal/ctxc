@@ -55,7 +55,7 @@ $ ctxc ask "where does auth token refresh happen?"
 
 `.ctx/` is **deterministic, incremental, and vendor-neutral.** Any agent (Claude
 Code, OpenCode, Cursor, a homegrown loop) can load it in <200 ms instead of
-re-deriving it. Commit `.ctx/` or gitignore it — `ctxc build --check` in CI keeps
+re-deriving it. Commit `.ctx/` or gitignore it — `ctxc check` in CI keeps
 it fresh.
 
 **The play:** publish the `.ctx/` format as an open spec. Once three tools read
@@ -159,12 +159,13 @@ node src/cli.js check                            # CI gate: exit 1 when the comm
 node src/cli.js ask "how does auth work" --top 5 # local retrieval over symbols.json
 node src/cli.js symbols --kind function --format json
 node src/cli.js watch <repo>                     # debounced rebuild on change
-node --test test/                                # 31 tests
+node src/cli.js clean [repo]                     # remove <repo>/.ctx
+node --test test/                                # 42 tests
 ```
 
 ## v0 status
 
-**Shipped, covered by 31 passing tests:**
+**Shipped, covered by 42 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
@@ -174,7 +175,10 @@ node --test test/                                # 31 tests
   (test-file patterns, npm scripts), `glossary.md` (top identifiers),
   `manifest.json` (per-file sha256 + config hash)
 - **Check**: content-hash staleness for CI - exit 1 when `.ctx/` no longer
-  matches the tree or the build config changed
+  matches the tree, the build config changed, or the generated artifacts were
+  edited/lost since the last build (`manifest.contentHash` verification)
+- **Clean**: `ctxc clean [path] [--out <dir>]` removes the out dir under the
+  requested root (path parity with every other command)
 - **Ask/symbols**: retrieval with `--kind`, `--scope`, `--top` and text/json
   output; `export` dumps any artifact; `watch` rebuilds on change (debounced)
 - **Export graph**: `ctxc export graph [--format json|dot]` renders the built
