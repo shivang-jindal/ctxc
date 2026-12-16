@@ -156,17 +156,18 @@ export async function main(argv, io = {}) {
         quiet: 'bool',
         verbose: 'bool',
         format: 'string',
+        'no-cache': 'bool',
         help: 'bool',
       });
       if (flags.help) {
-        line('usage: ctxc build [path] [--out <dir>] [--exclude <glob>] [--quiet] [--format human|json]');
+        line('usage: ctxc build [path] [--out <dir>] [--exclude <glob>] [--no-cache] [--quiet] [--format human|json]');
         return 0;
       }
       const root = resolve(cwd, flags._[0] || '.');
       const outDir = first(flags.out) || '.ctx';
       const format = first(flags.format) || 'human';
       if (format !== 'human' && format !== 'json') throw new UsageError('--format must be human or json');
-      const result = await runBuild({ root, outDir, excludes: flags.exclude || [] });
+      const result = await runBuild({ root, outDir, excludes: flags.exclude || [], cache: !flags['no-cache'] });
       if (!flags.quiet) {
         if (format === 'json') {
           line(

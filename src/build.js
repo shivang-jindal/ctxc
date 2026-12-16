@@ -25,6 +25,58 @@ export const CTXC_VERSION = (() => {
 
 export const ARTIFACT_NAMES = ['MAP.md', 'symbols.json', 'conventions.md', 'glossary.md', 'manifest.json'];
 
+// Incremental parse cache: per-file extraction results keyed by content hash.
+// It only skips work that is a pure function of the file content, so a cached
+// build is byte-identical to a fresh one. Invalidated on ctxc version bumps.
+const PARSE_CACHE = 'parse-cache.json';
+const PARSE_CACHE_VERSION = 1;
+
+function emptyCache() {
+  return { version: PARSE_CACHE_VERSION, ctxcVersion: CTXC_VERSION, entries: {} };
+}
+
+/**
+ * An entry is reusable only if it is well-formed AND belongs to this file:
+ * the stored extraction carries its own `rel`, so a poisoned entry (file A's
+ * hash paired with file B's extraction) is rejected instead of silently
+ * changing the output.
+ */
+function isUsableCacheEntry(entry, rel, hash) {
+  if (!entry || typeof entry !== 'object' || entry.hash !== hash) return false;
+  const ext = entry.extracted;
+  if (!ext || typeof ext !== 'object' || ext.rel !== rel) return false;
+  if (typeof ext.loc !== 'number' || !Number.isFinite(ext.loc) || ext.loc < 0) return false;
+  if (
+    !Array.isArray(ext.symbols) ||
+    !ext.symbols.every(
+      (s) => s && typeof s === 'object' && typeof s.name === 'string' && typeof s.kind === 'string' && Number.isFinite(s.line)
+    )
+  ) {
+    return false;
+  }
+  if (!Array.isArray(ext.imports) || !ext.imports.every((i) => typeof i === 'string')) return false;
+  if (!Array.isArray(ext.callNames) || !ext.callNames.every((c) => typeof c === 'string')) return false;
+  return true;
+}
+
+async function readParseCache(outAbs) {
+  try {
+    const data = JSON.parse(await readFile(join(outAbs, PARSE_CACHE), 'utf8'));
+    if (
+      data &&
+      data.version === PARSE_CACHE_VERSION &&
+      data.ctxcVersion === CTXC_VERSION &&
+      data.entries &&
+      typeof data.entries === 'object'
+    ) {
+      return data;
+    }
+  } catch {
+    // missing/corrupt cache is a cold build, never an error
+  }
+  return emptyCache();
+}
+
 function countLoc(content) {
   const lines = String(content).split(/\r?\n/);
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
@@ -58,6 +110,7 @@ export async function runBuild(options = {}) {
     clock = () => Date.now(),
     exec = defaultExec,
     maxHotspots = 12,
+    cache = true,
   } = options;
   const startedAt = clock();
   const absRoot = resolve(root);
@@ -86,24 +139,43 @@ export async function runBuild(options = {}) {
   }
   const filesMeta = records.map((r) => ({ path: r.rel, loc: countLoc(r.content) }));
 
-  // 3. parse
+  // 3. parse (unchanged files are reused from .ctx/parse-cache.json)
+  const outAbs = resolve(absRoot, outDir);
+  const previousCache = cache ? await readParseCache(outAbs) : emptyCache();
+  const nextEntries = {};
+  let reused = 0;
   const languageByPath = new Map();
   const approximateFiles = [];
   const extracted = [];
   for (const rec of records) {
     const language = detectLanguage(rec.rel);
     languageByPath.set(rec.rel, language || 'other');
+    const cached = previousCache.entries[rec.rel];
+    if (
+      cached &&
+      cached.extracted &&
+      cached.extracted.language === language &&
+      isUsableCacheEntry(cached, rec.rel, fileHashes[rec.rel])
+    ) {
+      extracted.push(cached.extracted);
+      if (cached.approximate) approximateFiles.push(rec.rel);
+      nextEntries[rec.rel] = cached;
+      reused += 1;
+      continue;
+    }
     const extractor = getExtractor(language);
     if (!extractor) {
       approximateFiles.push(rec.rel);
-      extracted.push({
+      const record = {
         rel: rec.rel,
         language,
         symbols: [moduleSymbol(rec.rel)],
         imports: [],
         callNames: [],
         loc: countLoc(rec.content),
-      });
+      };
+      extracted.push(record);
+      nextEntries[rec.rel] = { hash: fileHashes[rec.rel], approximate: true, extracted: record };
       continue;
     }
     if (rec.content.includes('\u0000')) {
@@ -112,14 +184,16 @@ export async function runBuild(options = {}) {
     }
     try {
       const res = extractor({ path: rec.rel, content: rec.content.replace(/\r\n/g, '\n') });
-      extracted.push({
+      const record = {
         rel: rec.rel,
         language,
         symbols: res.symbols || [],
         imports: res.imports || [],
         callNames: res.callNames || [],
         loc: res.lines ?? countLoc(rec.content),
-      });
+      };
+      extracted.push(record);
+      nextEntries[rec.rel] = { hash: fileHashes[rec.rel], extracted: record };
     } catch (e) {
       skipped.push({ path: rec.rel, reason: 'parser-error', detail: truncate(String(e && e.message), 200) });
     }
@@ -277,10 +351,16 @@ export async function runBuild(options = {}) {
   artifacts['manifest.json'] = serializeManifest(manifest);
 
   // 10. write
-  const outAbs = resolve(absRoot, outDir);
   await mkdir(outAbs, { recursive: true });
   for (const name of Object.keys(artifacts).sort()) {
     await writeFile(join(outAbs, name), artifacts[name], 'utf8');
+  }
+  if (cache) {
+    await writeFile(
+      join(outAbs, PARSE_CACHE),
+      JSON.stringify({ version: PARSE_CACHE_VERSION, ctxcVersion: CTXC_VERSION, entries: nextEntries }),
+      'utf8'
+    );
   }
 
   return {
@@ -288,6 +368,7 @@ export async function runBuild(options = {}) {
     root: absRoot,
     outDir,
     stats: manifest.stats,
+    reused,
     skipped,
     warnings: skipped.map((s) => `${s.path}: ${s.reason}${s.detail ? ` (${s.detail})` : ''}`),
   };
