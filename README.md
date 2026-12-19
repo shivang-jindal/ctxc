@@ -186,7 +186,7 @@ artifacts to serve.
 
 ## v0 status
 
-**Shipped, covered by 69 passing tests:**
+**Shipped, covered by 77 passing tests:**
 
 - **Build**: `.gitignore`/`.ctxignore`-aware walk (node_modules/.git/build dirs
   always skipped), a depth-tracking line scanner for JS/TS/JSX/TSX, Python, Go
@@ -201,7 +201,13 @@ artifacts to serve.
 - **Clean**: `ctxc clean [path] [--out <dir>]` removes the out dir under the
   requested root (path parity with every other command)
 - **Ask/symbols**: retrieval with `--kind`, `--scope`, `--top` and text/json
-  output; `export` dumps any artifact; `watch` rebuilds on change (debounced)
+  output; `--scope` is a real path glob (`*` stays in one segment, `**`
+  crosses segments, `?` is one character, bare words match at a path
+  boundary); `export` dumps any artifact; `watch` rebuilds on change (debounced)
+- **Stats**: `ctxc stats [path] [--out <dir>] [--format human|json]` summarizes
+  the last build straight from `manifest.json` (version, git sha, files per
+  language, symbols, edges, skipped, approximate flag, content hash) without
+  re-scanning the tree; a missing build exits 3 with the same hint as `check`
 - **Export graph**: `ctxc export graph [--format json|dot]` renders the built
   `.ctx/` import graph as JSON (`{nodes:[{id,path,loc}],edges:[{from,to}]}`) or
   escaped DOT; missing `.ctx/` exits 3, empty graph is valid output

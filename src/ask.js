@@ -102,15 +102,42 @@ export function search(index, query, { top = 8, kind = null, scope = null } = {}
 }
 
 function scopeRe(glob) {
-  // path scope: '**' crosses segments ('src/**' matches src/a/b.js),
-  // '*' stays within one segment. The old all-`*` replace turned '**' into
-  // '[^/]*[^/]*', so --scope 'src/**' never matched nested paths.
-  const escaped = glob.replace(/(\*\*|\*|[^*]+)/g, (part) => {
-    if (part === '**') return '.*';
-    if (part === '*') return '[^/]*';
-    return part.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  });
-  return new RegExp(`^${escaped}$|^.*${escaped}.*$`);
+  // Path scope: '**' crosses segments ('src/**' matches src/a/b.js),
+  // '*' stays within one segment, '?' matches exactly one non-separator
+  // character, and [...] is a character class.
+  const g = String(glob).replace(/\\/g, '/');
+  let out = '';
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === '*') {
+      if (g[i + 1] === '*') {
+        if (g[i + 2] === '/') {
+          out += '(?:.*/)?'; // '**/' matches zero or more whole segments
+          i += 2;
+        } else {
+          out += '.*';
+          i++;
+        }
+      } else {
+        out += '[^/]*';
+      }
+    } else if (c === '?') {
+      out += '[^/]';
+    } else if (c === '[') {
+      const end = g.indexOf(']', i + 1);
+      if (end > i + 1) {
+        out += g.slice(i, end + 1).replace(/\\/g, '\\\\');
+        i = end;
+      } else {
+        out += '\\[';
+      }
+    } else {
+      out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    }
+  }
+  // Match at path boundaries: 'auth' hits src/auth/login.ts and src/auth.js,
+  // but 'lib' does not hit mylib/x.js.
+  return new RegExp(`(^|/)${out}($|/|\\.)`);
 }
 
 export function formatText(results) {

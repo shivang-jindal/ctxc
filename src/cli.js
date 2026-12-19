@@ -36,6 +36,9 @@ Usage:
       --format text|json
   ctxc export <artifact>         dump MAP | conventions | glossary | graph to stdout
       --format json|dot         export graph format (default: json)
+  ctxc stats [path]              summarize the last build from .ctx/manifest.json
+      --out <dir>                output dir (default: .ctx)
+      --format human|json        output format (default: human)
   ctxc watch [path]              rebuild on change (debounced)
       --out <dir>                output dir (default: .ctx)
       --debounce <ms>            debounce window (default: 250)
@@ -308,6 +311,60 @@ export async function main(argv, io = {}) {
         return 3;
       }
       stdout(text);
+      return 0;
+    }
+
+    case 'stats': {
+      const flags = getFlags(rest, { out: 'string', format: 'string', help: 'bool' });
+      if (flags.help) {
+        line('usage: ctxc stats [path] [--out <dir>] [--format human|json]');
+        return 0;
+      }
+      const format = first(flags.format) || 'human';
+      if (format !== 'human' && format !== 'json') throw new UsageError('--format must be human or json');
+      const root = resolve(cwd, flags._[0] || '.');
+      const outDir = first(flags.out) || '.ctx';
+      let manifest;
+      try {
+        manifest = JSON.parse(await readFile(resolve(root, outDir, 'manifest.json'), 'utf8'));
+      } catch {
+        stderr(`ctxc: no ${outDir}/manifest.json found under ${root} — run \`ctxc build\` first\n`);
+        return 3;
+      }
+      const stats = manifest.stats || {};
+      if (format === 'json') {
+        line(
+          JSON.stringify(
+            {
+              out: outDir,
+              ctxcVersion: manifest.ctxcVersion ?? null,
+              git: manifest.git ?? null,
+              stats,
+              approximate: Boolean(manifest.approximate),
+              contentHash: manifest.contentHash ?? null,
+            },
+            null,
+            2
+          )
+        );
+        return 0;
+      }
+      const langs = stats.languages || {};
+      const langList = Object.entries(langs)
+        .sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
+        .map(([name, count]) => `${name} ${count}`)
+        .join(', ');
+      const git =
+        manifest.git && manifest.git.available
+          ? `${manifest.git.sha ?? 'unknown'}${manifest.git.dirty ? ' (dirty)' : ''}`
+          : 'not a git repo';
+      line(`ctxc stats   ${outDir}/`);
+      line(`  build     ctxc ${manifest.ctxcVersion ?? '?'} · ${stats.ms ?? '?'} ms · git ${git}`);
+      line(`  files     ${stats.files ?? 0}${langList ? ` (${langList})` : ''}`);
+      line(`  symbols   ${stats.symbols ?? 0}`);
+      line(`  edges     ${stats.edges ?? 0}`);
+      line(`  skipped   ${stats.skipped ?? 0}${manifest.approximate ? ' · approximate index' : ''}`);
+      line(`  content   ${manifest.contentHash ? 'hashed' : 'no content hash (older build)'}`);
       return 0;
     }
 

@@ -54,3 +54,38 @@ test('clean is a no-op with an honest message when the dir is absent', async (t)
   assert.match(env.out.text, /nothing to remove/);
   assert.match(env.out.text, /does not exist/);
 });
+
+test('stats summarizes the last build from manifest.json', async (t) => {
+  const repo = await builtRepo(t);
+  const env = makeIO(repo);
+  assert.equal(await main(['stats'], env), 0);
+  assert.match(env.out.text, /ctxc stats\s+\.ctx\//);
+  assert.match(env.out.text, /files\s+\d+/);
+  assert.match(env.out.text, /symbols\s+\d+/);
+  assert.match(env.out.text, /content\s+hashed/);
+});
+
+test('stats --format json returns the manifest stats', async (t) => {
+  const repo = await builtRepo(t);
+  const env = makeIO(repo);
+  assert.equal(await main(['stats', '--format', 'json'], env), 0);
+  const data = JSON.parse(env.out.text);
+  assert.equal(data.out, '.ctx');
+  assert.equal(typeof data.stats.files, 'number');
+  assert.equal(typeof data.stats.symbols, 'number');
+  assert.ok(data.contentHash.startsWith('sha256:'));
+});
+
+test('stats exits 3 with a hint when there is no build', async (t) => {
+  const dir = await tempDir('ctxc-stats-empty-');
+  t.after(() => cleanup(dir));
+  const env = makeIO(dir);
+  assert.equal(await main(['stats'], env), 3);
+  assert.match(env.out.err, /run `ctxc build` first/);
+});
+
+test('stats rejects an unknown format', async (t) => {
+  const repo = await builtRepo(t);
+  const env = makeIO(repo);
+  await assert.rejects(() => main(['stats', '--format', 'xml'], env), /human or json/);
+});
