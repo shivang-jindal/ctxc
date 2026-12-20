@@ -4,6 +4,8 @@ All notable changes to `ctxc` are documented here. Format: Keep a Changelog; ver
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 
 - `ctxc stats [path] [--out <dir>] [--format human|json]`: summarize the last build from `manifest.json` (ctxc version, git sha/dirty, files per language, symbols, edges, skipped, approximate flag, content hash) without re-scanning the tree. A missing build exits 3 with the `run ctxc build first` hint.
